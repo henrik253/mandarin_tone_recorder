@@ -213,51 +213,233 @@
     line.classList.add("is-drawing");
   };
 
-  /* -------------------------------------------------------------- speech */
+  /* --------------------------------------------------------- preferences */
 
-  function pickVoice(voices) {
-    const mandarin = voices.filter(
-      (voice) => /^(zh|cmn)/i.test(voice.lang) && !/(HK|yue)/i.test(voice.lang),
-    );
-    const score = (voice) =>
-      (/(CN|Hans)/i.test(voice.lang) ? 4 : 0) +
-      (/(TW|Hant)/i.test(voice.lang) ? 2 : 0) +
-      (voice.localService ? 1 : 0);
-    return mandarin.sort((a, b) => score(b) - score(a))[0] || null;
+  /*
+   * Preferences live in this browser only (localStorage): the voice list is
+   * different on every device, so a per-device choice is the honest one.
+   * prefs.js applies theme and character style before first paint; this
+   * keeps the controls and the page in step when they change.
+   */
+  const root = document.documentElement;
+
+  MTR.pref = {
+    get(key) {
+      try {
+        return localStorage.getItem(key);
+      } catch (error) {
+        return null;
+      }
+    },
+    set(key, value) {
+      try {
+        if (value === null || value === undefined || value === "") localStorage.removeItem(key);
+        else localStorage.setItem(key, value);
+      } catch (error) {
+        /* Private mode: the choice lasts for this page only. */
+      }
+    },
+  };
+
+  const APPLY_PREF = {
+    "mtr.theme": (value) => {
+      if (value === "light" || value === "dark") root.dataset.theme = value;
+      else delete root.dataset.theme;
+    },
+    "mtr.hanziStyle": (value) => {
+      if (value === "sans") root.dataset.hanzi = "sans";
+      else delete root.dataset.hanzi;
+    },
+  };
+
+  function syncPrefControls() {
+    for (const group of document.querySelectorAll("[data-pref]")) {
+      const current = MTR.pref.get(group.dataset.pref) || group.dataset.default || "";
+      for (const button of group.querySelectorAll("[data-value]")) {
+        button.setAttribute("aria-pressed", String(button.dataset.value === current));
+      }
+    }
   }
 
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-pref] [data-value]");
+    if (!button) return;
+    const group = button.closest("[data-pref]");
+    const key = group.dataset.pref;
+    const value = button.dataset.value;
+    MTR.pref.set(key, value === group.dataset.default ? null : value);
+    if (APPLY_PREF[key]) APPLY_PREF[key](value);
+    syncPrefControls();
+    document.dispatchEvent(new CustomEvent("mtr:pref", { detail: { key, value } }));
+  });
+
+  /* -------------------------------------------------------------- speech */
+
+  /*
+   * Speech uses the browser's own voices, and those differ a lot in quality.
+   * The tiers follow the curated voice lists of the Readium Speech project
+   * (github.com/readium/speech): neural voices first, then the ordinary
+   * system voices, with Apple's "Eloquence" set and eSpeak last because they
+   * sound robotic. Regional accents and other Chinese languages are left
+   * out entirely: they would model the wrong tones.
+   */
+  const VOICE_KEY = "mtr.voice";
+  const SPEED_KEY = "mtr.speechSpeed";
+  const VOICE_TIER = { natural: 3, good: 2, basic: 1, robotic: 0 };
+  const ROBOTIC_VOICE = /^(Eddy|Flo|Grandma|Grandpa|Reed|Rocko|Sandy|Shelley)\b|eloquence|espeak/i;
+  const NATURAL_VOICE = /\(Natural\)|\(Premium\)|\.premium\.|\bSiri\b/i;
+  const GOOD_VOICE = /^Google |\(Enhanced\)|\.enhanced\.|-network\b|^Android /i;
+  const OTHER_CHINESE = /-(HK|MO)\b|yue|wuu|nan\b|hak/i;
+  const REGIONAL_ACCENT =
+    /liaoning|shaanxi|sichuan|shandong|henan|Northeastern|Zhongyuan|\b(Dongmei|Panpan|Haohao|Xiaobei|Xiaoni)\b/i;
+  // Order within a tier: the voices people rate best come first.
+  // Android's own voices carry engine codes instead of names.
+  const ON_ANDROID = /Android/i.test(navigator.userAgent);
+  const ANDROID_VOICE = /(?:cmn|zh)[-_](?:CN|TW)-x-([a-z]{3})-(?:network|local)/i;
+  const ANDROID_VOICE_LABELS = {
+    ccc: "Google voice 1 (female)",
+    ssa: "Google voice 2 (female)",
+    ccd: "Google voice 3 (male)",
+    cce: "Google voice 4 (male)",
+    ctc: "Google voice 1 (female)",
+    ctd: "Google voice 2 (male)",
+    cte: "Google voice 3 (male)",
+  };
+  const PREFERRED_VOICES = [
+    "Xiaoxiao", "Yunxi", "Xiaoyi", "Yunjian", "Yunyang", "Yunxia",
+    "Lili", "Yue", "Lilian", "Han",
+    "HsiaoChen", "HsiaoYu", "YunJhe", "Meijia",
+    "Google", "Tingting",
+  ];
+
+  function describeVoice(voice) {
+    const identity = `${voice.name} ${voice.voiceURI || ""}`;
+    let tier = "basic";
+    if (ROBOTIC_VOICE.test(identity)) tier = "robotic";
+    else if (NATURAL_VOICE.test(identity)) tier = "natural";
+    else if (GOOD_VOICE.test(identity)) tier = "good";
+    let label =
+      voice.name
+        .replace(/^Microsoft\s+/, "")
+        .replace(/\s+Online\b.*$/, "")
+        .replace(/\s+-\s+.*$/, "")
+        .replace(/\s*[（(].*$/, "")
+        .trim() || voice.name;
+    const android = identity.match(ANDROID_VOICE);
+    if (android) {
+      const code = android[1].toLowerCase();
+      label = ANDROID_VOICE_LABELS[code] || `Google voice ${code}`;
+    } else if (ON_ANDROID && tier === "basic") {
+      // Chrome on Android lists languages, not voices: the entry stands for
+      // the phone's own speech engine, which is Google's on most devices.
+      tier = "good";
+      label = "Android voice";
+    }
+    const rank = PREFERRED_VOICES.findIndex((name) => label.startsWith(name));
+    return {
+      voice,
+      name: voice.name,
+      label,
+      tier,
+      region: /TW|Hant/i.test(voice.lang) ? "Taiwan" : "Mainland",
+      online: voice.localService === false,
+      rank: rank === -1 ? PREFERRED_VOICES.length : rank,
+    };
+  }
+
+  function mandarinVoices() {
+    if (!("speechSynthesis" in window)) return [];
+    return window.speechSynthesis
+      .getVoices()
+      .filter((voice) => {
+        const lang = voice.lang.replace(/_/g, "-");
+        return (
+          /^(zh|cmn)/i.test(lang) &&
+          !OTHER_CHINESE.test(lang) &&
+          !REGIONAL_ACCENT.test(`${voice.name} ${lang}`)
+        );
+      })
+      .map(describeVoice)
+      .sort(
+        (a, b) =>
+          VOICE_TIER[b.tier] - VOICE_TIER[a.tier] ||
+          (a.region === b.region ? 0 : a.region === "Mainland" ? -1 : 1) ||
+          a.rank - b.rank ||
+          a.label.localeCompare(b.label),
+      );
+  }
+
+  let voices = [];
+  let currentVoice = null;
+
+  function refreshVoices() {
+    voices = mandarinVoices();
+    const wanted = MTR.pref.get(VOICE_KEY);
+    currentVoice = voices.find((entry) => entry.name === wanted) || voices[0] || null;
+    document.dispatchEvent(new CustomEvent("mtr:voices"));
+    return currentVoice;
+  }
+
+  const speechSupported =
+    "speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined";
+
   const voiceReady = new Promise((resolve) => {
-    if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
+    if (!speechSupported) {
       resolve(null);
       return;
     }
-    const attempt = () => {
-      const voice = pickVoice(window.speechSynthesis.getVoices());
-      if (voice) resolve(voice);
-      return Boolean(voice);
-    };
-    if (attempt()) return;
-    window.speechSynthesis.addEventListener("voiceschanged", attempt);
-    window.setTimeout(() => resolve(pickVoice(window.speechSynthesis.getVoices())), 2500);
+    // Some browsers deliver voices in batches; online voices can arrive last.
+    window.speechSynthesis.addEventListener("voiceschanged", () => {
+      if (refreshVoices()) resolve(currentVoice);
+    });
+    if (refreshVoices()) {
+      resolve(currentVoice);
+      return;
+    }
+    window.setTimeout(() => resolve(refreshVoices()), 2500);
   });
 
   let activeSpeaker = null;
 
   MTR.speech = {
     ready: voiceReady,
+    supported: speechSupported,
+    /** Mandarin voices on this device, best first. */
+    list() {
+      return voices.slice();
+    },
+    /** The voice in use: the saved choice if it still exists, else the best. */
+    current() {
+      return currentVoice;
+    },
+    /** The saved voice name, or null when the choice is automatic. */
+    chosenName() {
+      const wanted = MTR.pref.get(VOICE_KEY);
+      return voices.some((entry) => entry.name === wanted) ? wanted : null;
+    },
+    choose(name) {
+      MTR.pref.set(VOICE_KEY, name || null);
+      refreshVoices();
+    },
+    /** Multiplier applied on top of each button's own rate. */
+    speed() {
+      const speed = Number(MTR.pref.get(SPEED_KEY));
+      return speed >= 0.5 && speed <= 1.5 ? speed : 1;
+    },
     cancel() {
       if ("speechSynthesis" in window) window.speechSynthesis.cancel();
       if (activeSpeaker) activeSpeaker.classList.remove("is-speaking");
       activeSpeaker = null;
     },
-    async speak(text, { rate = 0.9, source = null } = {}) {
-      const voice = await voiceReady;
-      if (!voice || !text) return false;
+    async speak(text, { rate = 0.9, source = null, voiceName = null } = {}) {
+      await voiceReady;
+      const entry = (voiceName && voices.find((item) => item.name === voiceName)) || currentVoice;
+      if (!entry || !text) return false;
       MTR.speech.cancel();
       const utterance = new SpeechSynthesisUtterance(text);
-      utterance.voice = voice;
-      utterance.lang = voice.lang;
-      utterance.rate = rate;
+      utterance.voice = entry.voice;
+      utterance.lang = entry.voice.lang.replace(/_/g, "-");
+      utterance.rate = Math.min(1.5, Math.max(0.4, rate * MTR.speech.speed()));
       if (source) {
         activeSpeaker = source;
         source.classList.add("is-speaking");
@@ -280,21 +462,33 @@
     return target.dataset.speakText || target.getAttribute("aria-label") || target.textContent;
   }
 
-  voiceReady.then((voice) => {
+  function syncVoiceAvailability() {
+    const available = Boolean(currentVoice);
     for (const element of document.querySelectorAll("[data-needs-voice]")) {
-      element.hidden = !voice;
+      element.hidden = !available;
     }
     for (const element of document.querySelectorAll("[data-no-voice]")) {
-      element.hidden = Boolean(voice);
+      element.hidden = available;
     }
-    document.documentElement.classList.toggle("has-voice", Boolean(voice));
+    document.documentElement.classList.toggle("has-voice", available);
+  }
+
+  // Wait for the first answer before saying "no voice", then keep listening:
+  // online voices can turn up seconds after the page has loaded.
+  voiceReady.then(() => {
+    syncVoiceAvailability();
+    document.addEventListener("mtr:voices", syncVoiceAvailability);
   });
 
   document.addEventListener("click", (event) => {
     const button = event.target.closest("[data-speak], [data-speak-from]");
     if (!button) return;
     const rate = Number(button.dataset.rate || 0.9);
-    MTR.speech.speak(speakTextFor(button).trim(), { rate, source: button });
+    MTR.speech.speak(speakTextFor(button).trim(), {
+      rate,
+      source: button,
+      voiceName: button.dataset.voice || null,
+    });
   });
 
   /* Home: tone tiles draw their contour and speak, if a voice exists. */
@@ -363,6 +557,7 @@
 
   function init() {
     syncStyleToggles();
+    syncPrefControls();
     MTR.renderAllPinyin();
     for (const line of document.querySelectorAll("[data-prime-contours] .contour-line")) {
       MTR.primeContour(line);

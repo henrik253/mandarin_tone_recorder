@@ -117,8 +117,10 @@
   --measure: 38rem;
 }
 
+/* Dark follows the device unless the account page pins a theme. The two
+   blocks below must stay identical. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --paper: #14181e;
     --surface: #1b2027;
     --surface-2: #222831;
@@ -147,6 +149,44 @@
     --shadow-1: 0 1px 2px rgb(0 0 0 / 0.4);
     --shadow-2: 0 8px 24px -8px rgb(0 0 0 / 0.6);
   }
+}
+
+:root[data-theme="dark"] {
+  --paper: #14181e;
+  --surface: #1b2027;
+  --surface-2: #222831;
+  --ink: #e8ebef;
+  --ink-2: #a3aab5;
+  --ink-3: #9aa3ae;
+  --line: #2c333d;
+  --line-strong: #3a424e;
+  --on-ink: #14181e;
+  --overlay: rgb(255 255 255 / 0.04);
+
+  --t1: #ff7b70;
+  --t2: #f0a54a;
+  --t3: #4fcf8c;
+  --t4: #7ea6ff;
+  --t5: #a3aab5;
+
+  --ok: #4fcf8c;
+  --ok-tint: rgb(79 207 140 / 0.12);
+  --warn: #f0a54a;
+  --warn-tint: rgb(240 165 74 / 0.12);
+  --danger: #ff7b70;
+  --danger-tint: rgb(255 123 112 / 0.12);
+  --focus: #7ea6ff;
+
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-2: 0 8px 24px -8px rgb(0 0 0 / 0.6);
+}
+
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
+/* Character style: brush (Kai) by default, print on request. */
+:root[data-hanzi="sans"] {
+  --font-hanzi: var(--font-hanzi-sans);
 }
 
 .tone-1 { --tone: var(--t1); }
@@ -371,14 +411,20 @@ kbd,
   background: var(--surface-2);
 }
 
-.nav-user {
-  max-width: 12rem;
+.nav-account {
+  gap: var(--s-2);
+  max-width: 14rem;
+}
+
+.nav-account .icon {
+  width: 18px;
+  height: 18px;
+}
+
+.nav-account-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  padding: 0 var(--s-2) 0 var(--s-3);
-  color: var(--ink-3);
-  font-size: var(--text-sm);
 }
 
 .nav-form {
@@ -1065,15 +1111,18 @@ kbd,
   word-spacing: 0.15em;
 }
 
-.pinyin-style-toggle {
+.pinyin-style-toggle,
+.segmented {
   display: inline-flex;
+  flex-shrink: 0;
   padding: 2px;
   border: 1px solid var(--line);
   border-radius: var(--r-sm);
   background: var(--surface-2);
 }
 
-.pinyin-style-toggle button {
+.pinyin-style-toggle button,
+.segmented button {
   min-height: 30px;
   padding: 0 var(--s-3);
   border: 0;
@@ -1085,7 +1134,8 @@ kbd,
   transition: background-color var(--dur-ui) ease, color var(--dur-ui) ease;
 }
 
-.pinyin-style-toggle button[aria-pressed="true"] {
+.pinyin-style-toggle button[aria-pressed="true"],
+.segmented button[aria-pressed="true"] {
   background: var(--surface);
   color: var(--ink);
   box-shadow: var(--shadow-1);
@@ -2366,6 +2416,311 @@ span.char-glyph {
   display: none;
 }
 
+/* Account ---------------------------------------------------------------- */
+
+.account-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: var(--s-7);
+  align-items: start;
+}
+
+.settings {
+  display: grid;
+  gap: var(--s-7);
+}
+
+.setting-group {
+  display: grid;
+  gap: var(--s-3);
+}
+
+.setting-sub {
+  color: var(--ink-2);
+  max-width: 60ch;
+}
+
+.setting-note {
+  color: var(--ink-3);
+  font-size: var(--text-sm);
+}
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3) var(--s-5);
+  padding: var(--s-4) 0;
+  border-top: 1px solid var(--line);
+}
+
+.setting-row:last-child {
+  border-bottom: 1px solid var(--line);
+}
+
+.setting-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.setting-text h3 {
+  font-size: var(--text-md);
+}
+
+.setting-text p {
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.hanzi-sample {
+  display: block;
+  margin-top: var(--s-1);
+  color: var(--ink);
+  font-family: var(--font-hanzi);
+  font-size: 1.5rem;
+  line-height: 1.3;
+}
+
+/* Voice picker */
+
+.voice-picker {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.voice-list {
+  display: grid;
+  border-top: 1px solid var(--line);
+}
+
+.voice-list:empty {
+  display: none;
+}
+
+.voice-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: 60px;
+  padding: var(--s-2) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.voice-choice {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-width: 0;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.voice-choice input {
+  width: 1.15rem;
+  height: 1.15rem;
+  margin: 0;
+  flex-shrink: 0;
+}
+
+.voice-text {
+  display: grid;
+  min-width: 0;
+}
+
+.voice-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.voice-meta {
+  color: var(--ink-3);
+  font-size: var(--text-sm);
+}
+
+.voice-tier--natural {
+  background: var(--ok-tint);
+  border-color: color-mix(in srgb, var(--ok) 30%, transparent);
+  color: var(--ok);
+}
+
+.voice-more {
+  font-size: var(--text-sm);
+}
+
+.voice-more > summary {
+  width: fit-content;
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  color: var(--ink-3);
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 0.2em;
+  list-style: none;
+}
+
+.voice-more > summary::-webkit-details-marker {
+  display: none;
+}
+
+.voice-more .voice-list {
+  margin-top: var(--s-1);
+  font-size: var(--text-md);
+}
+
+.voice-help {
+  margin-top: var(--s-2);
+}
+
+.voice-guide {
+  display: grid;
+  gap: var(--s-4);
+  margin: 0 0 var(--s-4);
+}
+
+.voice-guide dt {
+  font-weight: 600;
+}
+
+.voice-guide dd {
+  margin: 2px 0 0;
+  color: var(--ink-2);
+  max-width: 62ch;
+}
+
+.voice-guide strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* Stats */
+
+.account-stats {
+  display: grid;
+  gap: var(--s-5);
+  padding: var(--s-6);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+
+.stat-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-5) var(--s-4);
+  margin: 0;
+}
+
+.stat-list dt {
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.stat-list dd {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.stat-list dd.stat-note {
+  color: var(--ink-3);
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.stat-last,
+.stat-extra {
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.stat-extra {
+  display: grid;
+  gap: var(--s-1);
+  margin: 0;
+  padding: var(--s-4) 0 0;
+  border-top: 1px solid var(--line);
+  list-style: none;
+}
+
+.stat-section {
+  display: grid;
+  gap: var(--s-3);
+  padding-top: var(--s-5);
+  border-top: 1px solid var(--line);
+}
+
+.stat-section h3 {
+  font-size: var(--text-md);
+}
+
+.lookup-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr));
+  gap: var(--s-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lookup-list li {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+}
+
+.lookup-hanzi {
+  font-family: var(--font-hanzi);
+  font-size: 2rem;
+  line-height: 1.15;
+}
+
+.lookup-list .pinyin {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.lookup-count {
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.session-list {
+  display: grid;
+  gap: var(--s-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.session-list li {
+  display: grid;
+  gap: 2px;
+}
+
+.session-list li > a {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.session-meta {
+  color: var(--ink-3);
+  font-size: var(--text-sm);
+}
+
+.account-stats .empty-state {
+  padding: 0;
+  border: 0;
+}
+
 /* ----------------------------------------------------------- responsive -- */
 
 @media (max-width: 56rem) {
@@ -2382,7 +2737,8 @@ span.char-glyph {
 
 @media (max-width: 60rem) {
   .practice-layout,
-  .deck-layout {
+  .deck-layout,
+  .account-layout {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -2408,7 +2764,7 @@ span.char-glyph {
     display: none;
   }
 
-  .nav-user {
+  .nav-account-name {
     display: none;
   }
 
@@ -2502,6 +2858,14 @@ span.char-glyph {
     margin-top: var(--s-7);
   }
 
+  .setting-row {
+    flex-wrap: wrap;
+  }
+
+  .account-stats {
+    padding: var(--s-5) var(--s-4);
+  }
+
   .button-row > .btn,
   .button-row > form,
   .button-row > form .btn {
@@ -2566,6 +2930,12 @@ span.char-glyph {
 .flow,
 .stack,
 .create-deck,
+.settings,
+.setting-group,
+.voice-picker,
+.voice-list,
+.account-stats,
+.stat-section,
 .form {
   grid-template-columns: minmax(0, 1fr);
 }
